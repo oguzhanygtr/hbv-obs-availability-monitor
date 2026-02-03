@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <title>OBS Durum İzleme</title>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <style>
+    body {
+      background: #0f172a;
+      color: white;
+      font-family: Arial;
+      text-align: center;
+      padding: 40px;
+    }
+    .warning {
+      background: #dc2626;
+      padding: 20px;
+      margin: 20px auto;
+      max-width: 600px;
+      font-size: 22px;
+      border-radius: 8px;
+      display: none;
+    }
+    canvas {
+      max-width: 900px;
+      margin: auto;
+    }
+  </style>
+</head>
+<body>
+
+<h1>📚 OBS Canlı Durum Takibi</h1>
+
+<div id="warning" class="warning">
+  🚫 Şu an ders seçmeye çalışma  
+  <br> Sistem kararsız durumda!
+</div>
+
+<canvas id="chart"></canvas>
+
+<script>
+async function loadData() {
+  const res = await fetch("/history");
+  const data = await res.json();
+
+  const labels = data.map(d =>
+    new Date(d.timestamp).toLocaleTimeString()
+  );
+
+  const values = data.map(d => {
+    if (d.status === "up") return 1;
+    if (d.status === "slow") return 0.5;
+    return 0;
+  });
+
+  const last10Min = data.filter(
+    d => d.timestamp > Date.now() - 10 * 60 * 1000
+  );
+
+  const downCount = last10Min.filter(d => d.status === "down").length;
+  const lastStatus = data[data.length - 1]?.status;
+
+  if (downCount >= 2 || lastStatus !== "up") {
+    document.getElementById("warning").style.display = "block";
+  }
+
+  return { labels, values };
+}
+
+async function drawChart() {
+  const { labels, values } = await loadData();
+
+  new Chart(document.getElementById("chart"), {
+    type: "line",
+    data: {
+      labels,
+      datasets: [{
+        label: "OBS Durumu (1=Up, 0.5=Slow, 0=Down)",
+        data: values,
+        borderWidth: 2
+      }]
+    },
+    options: {
+      scales: {
+        y: {
+          min: 0,
+          max: 1
+        }
+      }
+    }
+  });
+}
+
+drawChart();
+setInterval(() => location.reload(), 60000);
+</script>
+
+</body>
+</html>
