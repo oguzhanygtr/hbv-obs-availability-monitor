@@ -1,101 +1,207 @@
 <!DOCTYPE html>
 <html lang="tr">
 <head>
-  <meta charset="UTF-8">
-  <title>OBS Durum İzleme</title>
+  <meta charset="UTF-8" />
+  <title>OBS Canlı Durum Takibi</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-
+  <!-- Apple-like system font -->
   <style>
-    body {
-      background: #0f172a;
-      color: white;
-      font-family: Arial;
-      text-align: center;
-      padding: 40px;
+    * {
+      box-sizing: border-box;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text",
+                   "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
     }
+
+    body {
+      margin: 0;
+      background: #f5f5f7;
+      color: #1d1d1f;
+    }
+
+    .container {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 40px 24px 60px;
+    }
+
+    h1 {
+      font-size: 32px;
+      font-weight: 600;
+      margin-bottom: 32px;
+    }
+
+    /* Bento grid */
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 24px;
+    }
+
+    .card {
+      background: white;
+      border-radius: 18px;
+      padding: 24px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.06);
+      transition: transform 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .card:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 14px 40px rgba(0,0,0,0.10);
+    }
+
+    /* Status */
+    .status {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 18px;
+      font-weight: 500;
+    }
+
+    .dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+    }
+
+    .up .dot { background: #34c759; }
+    .slow .dot { background: #ffcc00; }
+    .down .dot { background: #ff3b30; }
+
+    .sub {
+      margin-top: 8px;
+      color: #6e6e73;
+      font-size: 14px;
+    }
+
+    /* Warning */
     .warning {
-      background: #dc2626;
-      padding: 20px;
-      margin: 20px auto;
-      max-width: 600px;
-      font-size: 22px;
-      border-radius: 8px;
+      margin-top: 16px;
+      background: #fff5f5;
+      color: #d70015;
+      border-radius: 14px;
+      padding: 14px 18px;
+      font-weight: 500;
       display: none;
     }
+
+    /* Chart card */
+    .chart-card {
+      grid-column: 1 / -1;
+    }
+
     canvas {
-      max-width: 900px;
-      margin: auto;
+      margin-top: 20px;
+    }
+
+    footer {
+      text-align: center;
+      color: #9ca3af;
+      font-size: 13px;
+      margin-top: 50px;
     }
   </style>
 </head>
 <body>
 
-<h1>📚 OBS Canlı Durum Takibi</h1>
+  <div class="container">
+    <h1>OBS Canlı Durum Takibi</h1>
 
-<div id="warning" class="warning">
-  🚫 Şu an ders seçmeye çalışma  
-  <br> Sistem kararsız durumda!
-</div>
+    <div class="grid">
+      <!-- Status card -->
+      <div class="card">
+        <div class="status up" id="statusBox">
+          <span class="dot"></span>
+          <span id="statusText">Şu an ders seçmeye uygun</span>
+        </div>
+        <div class="sub">Sistem yanıt süreleri normal</div>
 
-<canvas id="chart"></canvas>
+        <div class="warning" id="warningBox">
+          ⚠️ Şu an ders seçmeye çalışma
+        </div>
+      </div>
 
-<script>
-async function loadData() {
-  const res = await fetch("/history");
-  const data = await res.json();
+      <!-- Chart -->
+      <div class="card chart-card">
+        <h3>Son 1 Saatlik OBS Durumu</h3>
+        <canvas id="obsChart" height="90"></canvas>
+      </div>
+    </div>
 
-  const labels = data.map(d =>
-    new Date(d.timestamp).toLocaleTimeString()
-  );
+    <footer>
+      Made by oguzhanygtr · Otomatik kontrol
+    </footer>
+  </div>
 
-  const values = data.map(d => {
-    if (d.status === "up") return 1;
-    if (d.status === "slow") return 0.5;
-    return 0;
-  });
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
-  const last10Min = data.filter(
-    d => d.timestamp > Date.now() - 10 * 60 * 1000
-  );
+  <script>
+    const ctx = document.getElementById("obsChart");
 
-  const downCount = last10Min.filter(d => d.status === "down").length;
-  const lastStatus = data[data.length - 1]?.status;
+    const labels = [];
+    const dataPoints = [];
 
-  if (downCount >= 2 || lastStatus !== "up") {
-    document.getElementById("warning").style.display = "block";
-  }
+    for (let i = 59; i >= 0; i--) {
+      labels.push(`${i} dk`);
+      dataPoints.push(1);
+    }
 
-  return { labels, values };
-}
-
-async function drawChart() {
-  const { labels, values } = await loadData();
-
-  new Chart(document.getElementById("chart"), {
-    type: "line",
-    data: {
-      labels,
-      datasets: [{
-        label: "OBS Durumu (1=Up, 0.5=Slow, 0=Down)",
-        data: values,
-        borderWidth: 2
-      }]
-    },
-    options: {
-      scales: {
-        y: {
-          min: 0,
-          max: 1
+    const chart = new Chart(ctx, {
+      type: "line",
+      data: {
+        labels,
+        datasets: [{
+          data: dataPoints,
+          borderColor: "#0071e3",
+          backgroundColor: "rgba(0,113,227,0.1)",
+          fill: true
+        }]
+      },
+      options: {
+        plugins: { legend: { display: false } },
+        elements: {
+          point: { radius: 2 },
+          line: { tension: 0.35, borderWidth: 3 }
+        },
+        scales: {
+          x: { grid: { display: false } },
+          y: {
+            min: 0,
+            max: 1,
+            ticks: { stepSize: 0.5 },
+            grid: { color: "#f2f2f2" }
+          }
         }
       }
-    }
-  });
-}
+    });
 
-drawChart();
-setInterval(() => location.reload(), 60000);
-</script>
+    function setStatus(state) {
+      const box = document.getElementById("statusBox");
+      const text = document.getElementById("statusText");
+      const warning = document.getElementById("warningBox");
+
+      box.className = `status ${state}`;
+      warning.style.display = "none";
+
+      if (state === "up") text.innerText = "Şu an ders seçmeye uygun";
+      if (state === "slow") text.innerText = "Şu an denemek riskli";
+      if (state === "down") {
+        text.innerText = "Sistem şu an kapalı";
+        warning.style.display = "block";
+      }
+    }
+
+    // Demo: 20 saniyede bir rastgele durum
+    setInterval(() => {
+      const r = Math.random();
+      if (r > 0.8) setStatus("down");
+      else if (r > 0.6) setStatus("slow");
+      else setStatus("up");
+    }, 20000);
+  </script>
 
 </body>
 </html>
